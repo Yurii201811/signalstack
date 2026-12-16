@@ -24,7 +24,7 @@ import {
   UserCircle2,
   X
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useReducer, useState } from "react";
 import { api } from "./api";
 import {
   CreateOpportunityInput,
@@ -64,6 +64,7 @@ const nextStatus: Partial<Record<OpportunityStatus, OpportunityStatus>> = {
 };
 
 function formatCurrency(value: number) {
+  if (!value) return "$0";
   if (value >= 1000000) return `$${(value / 1000000).toFixed(1)}M`;
   return `$${Math.round(value / 1000)}K`;
 }
@@ -98,20 +99,26 @@ export function App() {
       .finally(() => setAuthLoading(false));
   }, []);
 
-  const loadDashboard = useCallback(() => {
+  const [revision, reloadDashboard] = useReducer((current: number) => current + 1, 0);
+
+  useEffect(() => {
     if (!user) return;
+    const controller = new AbortController();
     api
-      .dashboard({ query, status })
+      .dashboard({ query, status }, controller.signal)
       .then((payload) => {
+        if (controller.signal.aborted) return;
         setDashboard(payload);
         setError(null);
       })
-      .catch((err: Error) => setError(err.message));
-  }, [query, status, user]);
-
-  useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+      .catch((err: Error) => {
+        if (!controller.signal.aborted) {
+          setDashboard(null);
+          setError(err.message);
+        }
+      });
+    return () => controller.abort();
+  }, [query, status, user, revision]);
 
   async function handleLogout() {
     await api.logout();
@@ -122,26 +129,26 @@ export function App() {
   async function handleCreate(input: CreateOpportunityInput) {
     await api.createOpportunity(input);
     setModalOpen(false);
-    loadDashboard();
+    reloadDashboard();
   }
 
   async function handleUpdate(id: string, input: UpdateOpportunityInput) {
     await api.updateOpportunity(id, input);
     setSelected(null);
-    loadDashboard();
+    reloadDashboard();
   }
 
   async function handleDelete(id: string) {
     await api.deleteOpportunity(id);
     setSelected(null);
-    loadDashboard();
+    reloadDashboard();
   }
 
   async function handleMove(opportunity: Opportunity) {
     const status = nextStatus[opportunity.status];
     if (!status) return;
     await api.updateOpportunity(opportunity.id, { status });
-    loadDashboard();
+    reloadDashboard();
   }
 
   if (authLoading) {
@@ -253,7 +260,6 @@ export function App() {
           {activeNav === "Dashboard" && dashboard ? (
             <DashboardView
               data={dashboard}
-              selected={selected}
               onSelect={setSelected}
               onMove={handleMove}
               onCreateOpen={() => setModalOpen(true)}
@@ -369,30 +375,61 @@ function LoginScreen({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   );
 }
 
-function DashboardView({
+export function DashboardView({
   data,
-  selected,
   onSelect,
   onMove,
   onCreateOpen
 }: {
   data: DashboardPayload;
-  selected: Opportunity | null;
   onSelect: (opportunity: Opportunity) => void;
   onMove: (opportunity: Opportunity) => void;
   onCreateOpen: () => void;
 }) {
   const topOpportunities = data.opportunities.slice(0, 6);
-  const activeSelection = selected ?? data.recommendation.opportunity ?? topOpportunities[0] ?? null;
+  const { metrics } = data;
+  const total = metrics.totalOpportunities;
+  const validated = data.pipeline.find((stage) => stage.status === "validated")?.count ?? 0;
+  const contributing = validated + metrics.inProgress;
 
   return (
     <div className="dashboard-grid">
       <section className="metric-row" aria-label="Portfolio metrics">
-        <MetricCard title="Total Opportunities" value={data.metrics.totalOpportunities.toString()} delta="+12%" icon={Gauge} tone="teal" />
-        <MetricCard title="Weighted Score Avg" value={data.metrics.averageScore.toString()} delta="+5" icon={Target} tone="blue" />
-        <MetricCard title="In Progress" value={data.metrics.inProgress.toString()} delta="+2" icon={Clock3} tone="amber" />
-        <MetricCard title="Validated 30d" value={data.metrics.validated30d.toString()} delta="+50%" icon={CheckCircle2} tone="coral" />
-        <MetricCard title="Expected Impact" value={formatCurrency(data.metrics.expectedImpact)} delta="+18%" icon={CircleDollarSign} tone="blue" />
+        <MetricCard
+          title="Opportunities"
+          value={String(total)}
+          detail={`${metrics.added30d} added in 30 days`}
+          icon={Gauge}
+          tone="teal"
+        />
+        <MetricCard
+          title="Average score"
+          value={total ? String(metrics.averageScore) : "—"}
+          detail={total ? `Highest score ${topOpportunities[0].score}` : "No matching scores"}
+          icon={Target}
+          tone="blue"
+        />
+        <MetricCard
+          title="In progress"
+          value={String(metrics.inProgress)}
+          detail={total ? `${Math.round(metrics.inProgress / total * 100)}% of matches` : "No matching work"}
+          icon={Clock3}
+          tone="amber"
+        />
+        <MetricCard
+          title="Validated 30d"
+          value={String(metrics.validated30d)}
+          detail={`${validated} currently validated`}
+          icon={CheckCircle2}
+          tone="coral"
+        />
+        <MetricCard
+          title="Expected impact"
+          value={formatCurrency(metrics.expectedImpact)}
+          detail={`${contributing} contributing ${contributing === 1 ? "item" : "items"}`}
+          icon={CircleDollarSign}
+          tone="blue"
+        />
       </section>
 
       <section className="panel pipeline-panel">
@@ -428,7 +465,7 @@ function DashboardView({
 
       <aside className="side-stack">
         <ActivityPanel activities={data.activities} />
-        <RecommendationPanel recommendation={data.recommendation} onSelect={onSelect} selected={activeSelection} />
+        <RecommendationPanel recommendation={data.recommendation} onSelect={onSelect} />
       </aside>
 
       <section className="panel table-panel">
@@ -445,13 +482,13 @@ function DashboardView({
 function MetricCard({
   title,
   value,
-  delta,
+  detail,
   icon: Icon,
   tone
 }: {
   title: string;
   value: string;
-  delta: string;
+  detail: string;
   icon: typeof Gauge;
   tone: "teal" | "blue" | "amber" | "coral";
 }) {
@@ -460,7 +497,7 @@ function MetricCard({
       <div>
         <span>{title}</span>
         <strong>{value}</strong>
-        <small>{delta} vs last 30 days</small>
+        <small>{detail}</small>
       </div>
       <span className={cx("metric-icon", tone)}>
         <Icon size={20} />
@@ -495,6 +532,11 @@ function OpportunityTable({
           </tr>
         </thead>
         <tbody>
+          {!opportunities.length && (
+            <tr>
+              <td colSpan={9}>No matching opportunities. Try a different search or stage.</td>
+            </tr>
+          )}
           {opportunities.map((opportunity) => (
             <tr key={opportunity.id}>
               <td>
@@ -570,14 +612,12 @@ function ActivityPanel({ activities }: { activities: DashboardPayload["activitie
 
 function RecommendationPanel({
   recommendation,
-  onSelect,
-  selected
+  onSelect
 }: {
   recommendation: DashboardPayload["recommendation"];
-  selected: Opportunity | null;
   onSelect: (opportunity: Opportunity) => void;
 }) {
-  const opportunity = recommendation.opportunity ?? selected;
+  const opportunity = recommendation.opportunity;
   return (
     <section className="recommendation-panel">
       <h2>Recommended Next Action</h2>

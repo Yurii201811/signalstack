@@ -236,7 +236,7 @@ export function createApp({ db, clientDist }: { db: SignalStackDb; clientDist?: 
 
     res.json({
       user: req.user,
-      metrics: getMetrics(opportunities),
+      metrics: getMetrics(opportunities, db),
       pipeline: getPipeline(opportunities),
       opportunities,
       activities: listActivities(db),

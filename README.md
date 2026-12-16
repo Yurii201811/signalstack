@@ -1,8 +1,12 @@
 # SignalStack
 
-SignalStack is a portfolio-grade full-stack app for product teams that need to capture opportunities, score them, move them through a validation pipeline, and see portfolio-level metrics.
+SignalStack helps a small product team decide what to validate next. Capture the
+customer problem, estimate impact and effort, then compare opportunities in a
+ranked pipeline. A local SQLite database keeps the opportunity and activity
+history between sessions.
 
-It is built as a practical builder-engineer showcase: real auth, API validation, SQLite persistence, computed scoring, seeded demo data, responsive React UI, tests, and production build scripts.
+The app starts with fictional data in a single shared workspace. Use the
+sample to explore the workflow before entering your own information.
 
 ## Demo Login
 
@@ -15,6 +19,7 @@ It is built as a practical builder-engineer showcase: real auth, API validation,
 - Search and filter opportunities by stage.
 - Create a new opportunity with impact, confidence, effort, reach, owner, date, and tags.
 - Move opportunities through the workflow.
+- Edit or remove an opportunity and export the current search and stage as CSV.
 - See live metrics, recent activity, experiments, and a recommended next action.
 - Run API integration tests against an isolated in-memory database.
 
@@ -27,18 +32,39 @@ It is built as a practical builder-engineer showcase: real auth, API validation,
 - Zod for request validation.
 - Vitest and Supertest for API verification.
 
-Tested with Node `25.4.0`. Use a recent Node release that includes `node:sqlite`.
+Use Node 24, matching CI. The app uses Node's built-in `node:sqlite` module.
 
 ## Run Locally
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://localhost:5173`.
 
 The API runs on `http://localhost:4000`, and Vite proxies `/api` requests during development.
+
+## Verify the dashboard with the sample
+
+1. Open the demo workspace and choose **Validated**. A fresh database has two
+   matching opportunities. Neither appears as a recommendation.
+2. Search for `Slack integration`. The cards and CSV export now refer to one
+   opportunity. Activity and experiments still cover the whole workspace.
+3. Try a search with no matches. The average displays a dash because there are
+   no scores to average. Clear the search and choose **All stages** to return.
+
+The two 30-day counts use a rolling UTC window. **Added** uses the creation
+time. **Validated 30d** counts matching items that are still validated and have
+a recorded validation event in that window. Editing an older item does not
+restart its clock. Reopening removes it from the count, and validating it again
+counts it once. Existing workspaces may have older sample items with no
+validation event. Those are included in the current stage total only.
+
+**Expected impact** sums estimates for in-progress and validated items. The
+recommendation picks the highest-scoring unvalidated match and uses higher
+estimated impact to break a tie. See the [calculation](src/server/scoring.ts)
+and [dashboard queries](src/server/repository.ts).
 
 ## Production Build
 

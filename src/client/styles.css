@@ -322,7 +322,8 @@ button {
 }
 
 .metric-card small {
-  color: var(--green);
+  display: block;
+  line-height: 1.4;
 }
 
 .metric-icon {

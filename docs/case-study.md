@@ -1,6 +1,7 @@
 # SignalStack Case Study
 
-SignalStack is a product opportunity cockpit designed to show full-stack builder-engineer range in a compact, inspectable project.
+SignalStack is a shared product backlog for ranking customer requests and
+tracking which ideas a team has validated.
 
 ## Product Problem
 
@@ -21,7 +22,17 @@ Small product teams often collect ideas, customer asks, experiments, and scoring
 - Email: `demo@signalstack.dev`
 - Password: `builder-demo`
 
-## Suggested Portfolio Framing
+## Why validation uses activity history
 
-SignalStack is not a generic CRUD demo. It is a realistic internal product with a clear user workflow, computed business logic, persistent state, API tests, responsive UI, and production-minded packaging.
+Renaming an opportunity changes its last-edited time. Using that time for a
+30-day validation metric made old work look newly validated. The dashboard
+now queries distinct opportunity IDs from recorded validation events, then
+checks which of the filtered opportunities are still validated. The latest
+eight activities on screen are a separate display limit.
+
+The [metric tests](../tests/metrics.test.ts) cover reopening, repeat
+validation, missing history, edits and the exact UTC window boundaries.
+The [rendering tests](../tests/dashboard.test.tsx) cover filtered and empty
+results. When a search changes, the client cancels the previous request so
+a late response cannot replace the latest result.
 

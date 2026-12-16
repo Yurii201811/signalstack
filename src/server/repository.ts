@@ -333,18 +333,31 @@ export function addActivity(
   );
 }
 
-export function getMetrics(opportunities: Opportunity[]): DashboardMetrics {
+export function getMetrics(
+  opportunities: Opportunity[],
+  db: SignalStackDb,
+  now = Date.now()
+): DashboardMetrics {
   const total = opportunities.length;
   const averageScore = total
     ? Math.round(opportunities.reduce((sum, opportunity) => sum + opportunity.score, 0) / total)
     : 0;
-  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const start = new Date(now - 30 * 86_400_000).toISOString();
+  const end = new Date(now).toISOString();
+  // The activity feed is truncated and updated_at also changes on ordinary edits.
+  // Validation history is recorded independently, with UTC ISO timestamps.
+  const events = db.prepare(
+    `SELECT DISTINCT opportunity_id FROM activities
+     WHERE type = 'validated' AND opportunity_id IS NOT NULL AND created_at BETWEEN ? AND ?`
+  ).all(start, end);
+  const validated = new Set(events.map((row) => row.opportunity_id));
   return {
     totalOpportunities: total,
+    added30d: opportunities.filter((item) => item.createdAt >= start && item.createdAt <= end).length,
     averageScore,
     inProgress: opportunities.filter((opportunity) => opportunity.status === "in_progress").length,
     validated30d: opportunities.filter(
-      (opportunity) => opportunity.status === "validated" && new Date(opportunity.updatedAt).getTime() >= thirtyDaysAgo
+      (opportunity) => opportunity.status === "validated" && validated.has(opportunity.id)
     ).length,
     expectedImpact: opportunities
       .filter((opportunity) => opportunity.status === "in_progress" || opportunity.status === "validated")
@@ -370,11 +383,16 @@ export function getRecommendation(opportunities: Opportunity[]) {
       .filter((opportunity) => opportunity.status !== "validated")
       .sort((a, b) => b.score - a.score || b.impact - a.impact)[0] ?? null;
 
+  if (!candidate) {
+    return {
+      opportunity: null,
+      reason: "Change the stage or search to review other opportunities.",
+      nextAction: opportunities.length ? "All matching opportunities are validated" : "No matching opportunities"
+    };
+  }
   return {
     opportunity: candidate,
-    reason: candidate
-      ? "High customer demand and strong implementation readiness."
-      : "No active opportunity needs attention.",
-    nextAction: candidate ? `Focus on: ${candidate.title}` : "Capture a new opportunity"
+    reason: "Highest score among matching opportunities awaiting validation. Higher impact breaks ties.",
+    nextAction: `Focus on: ${candidate.title}`
   };
 }

@@ -55,11 +55,11 @@ export const api = {
   me() {
     return request<{ user: User }>("/api/auth/me");
   },
-  dashboard(filters: { query?: string; status?: string }) {
+  dashboard(filters: { query?: string; status?: string }, signal?: AbortSignal) {
     const params = new URLSearchParams();
     if (filters.query) params.set("query", filters.query);
     if (filters.status) params.set("status", filters.status);
-    return request<DashboardPayload>(`/api/dashboard${params.size ? `?${params.toString()}` : ""}`);
+    return request<DashboardPayload>(`/api/dashboard${params.size ? `?${params.toString()}` : ""}`, { signal });
   },
   createOpportunity(input: CreateOpportunityInput) {
     return request<{ opportunity: Opportunity }>("/api/opportunities", {

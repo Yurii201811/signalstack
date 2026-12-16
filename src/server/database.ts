@@ -263,6 +263,8 @@ export function prepareDatabase(db: SignalStackDb) {
       actor TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS recent_validations
+      ON activities(created_at, opportunity_id) WHERE type = 'validated';
   `);
 }
 
@@ -371,14 +373,17 @@ export function seedDatabase(db: SignalStackDb) {
     "Alex Builder",
     daysAgo(0)
   );
-  insertActivity.run(
-    nanoid(),
-    opportunityId("Slack integration"),
-    "validated",
-    "Opportunity validated: Slack integration",
-    "Taylor Kim",
-    daysAgo(1)
-  );
+  for (const item of seedOpportunities) {
+    if (item.status !== "validated") continue;
+    insertActivity.run(
+      nanoid(),
+      opportunityId(item.title),
+      "validated",
+      `Opportunity validated: ${item.title}`,
+      item.owner,
+      daysAgo(item.daysUpdatedAgo)
+    );
+  }
   insertActivity.run(
     nanoid(),
     opportunityId("Slack integration"),

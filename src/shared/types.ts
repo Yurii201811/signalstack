@@ -54,6 +54,7 @@ export interface Experiment {
 
 export interface DashboardMetrics {
   totalOpportunities: number;
+  added30d: number;
   averageScore: number;
   inProgress: number;
   validated30d: number;
