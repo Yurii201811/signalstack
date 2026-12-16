@@ -263,6 +263,7 @@ export function prepareDatabase(db: SignalStackDb) {
       actor TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS activity_history ON activities(created_at);
     CREATE INDEX IF NOT EXISTS recent_validations
       ON activities(created_at, opportunity_id) WHERE type = 'validated';
   `);

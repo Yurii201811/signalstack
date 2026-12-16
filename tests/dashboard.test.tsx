@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { DashboardView } from "../src/client/App.js";
+import { DashboardView, timeAgo } from "../src/client/App.js";
+import { ActivityRows } from "../src/client/ActivityHistory.js";
 import { openDatabase } from "../src/server/database.js";
 import { getMetrics, getPipeline, getRecommendation, listOpportunities } from "../src/server/repository.js";
 import type { DashboardPayload, OpportunityStatus } from "../src/shared/types.js";
@@ -19,7 +20,7 @@ function renderFiltered(filters: { query?: string; status?: OpportunityStatus })
       experiments: []
     };
     return renderToStaticMarkup(
-      <DashboardView data={data} onSelect={() => {}} onMove={() => {}} onCreateOpen={() => {}} />
+      <DashboardView data={data} onSelect={() => {}} onMove={() => {}} onCreateOpen={() => {}} onHistory={() => {}} />
     );
   } finally {
     db.close();
@@ -44,4 +45,32 @@ it("does not display a score, impact estimate in thousands or recommendation for
   expect(html).toContain("No matching opportunities");
   expect(html).not.toContain("View Opportunity");
   expect(html).not.toContain("NaN");
+});
+
+it("distinguishes a fresh decision from one made an hour or a day earlier", () => {
+  const now = Date.parse("2026-01-02T12:00:00.000Z");
+  const ago = (seconds: number) => timeAgo(new Date(now - seconds * 1000).toISOString(), now);
+  expect([59, 60, 3599, 3600, 86399, 86400].map(ago)).toEqual([
+    "Just now", "1m ago", "59m ago", "1h ago", "23h ago", "1d ago"
+  ]);
+});
+
+it("renders workspace events with exact UTC times, including a removed opportunity", () => {
+  const html = renderToStaticMarkup(
+    <ActivityRows activities={[{
+      id: "removed", opportunityId: null, type: "note", actor: "Alex & Sam",
+      message: "Retired <sample>", createdAt: "2026-03-29T01:30:01.123Z"
+    }]} />
+  );
+  expect(html).toContain("29 Mar 2026, 01:30:01 UTC");
+  expect(html).toContain("2026-03-29T01:30:01.123Z");
+  expect(html).toContain("Alex &amp; Sam");
+  expect(html).toContain("Retired &lt;sample&gt;");
+  expect(renderToStaticMarkup(<ActivityRows activities={[]} />)).toContain("No events match");
+});
+
+it("offers one route to full history and only creates in the captured stage", () => {
+  const html = renderFiltered({});
+  expect(html).toContain('aria-label="View all activity"');
+  expect(html.match(/Add opportunity/g)).toHaveLength(1);
 });

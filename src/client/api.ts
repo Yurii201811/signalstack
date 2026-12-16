@@ -1,4 +1,6 @@
 import type {
+  ActivityPage,
+  ActivityType,
   CreateOpportunityInput,
   DashboardPayload,
   Opportunity,
@@ -60,6 +62,12 @@ export const api = {
     if (filters.query) params.set("query", filters.query);
     if (filters.status) params.set("status", filters.status);
     return request<DashboardPayload>(`/api/dashboard${params.size ? `?${params.toString()}` : ""}`, { signal });
+  },
+  activities(filters: { type?: ActivityType; before?: string }, signal: AbortSignal) {
+    const params = new URLSearchParams();
+    if (filters.type) params.set("type", filters.type);
+    if (filters.before) params.set("before", filters.before);
+    return request<ActivityPage>("/api/activities" + (params.size ? "?" + params : ""), { signal });
   },
   createOpportunity(input: CreateOpportunityInput) {
     return request<{ opportunity: Opportunity }>("/api/opportunities", {

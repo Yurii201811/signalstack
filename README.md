@@ -1,17 +1,18 @@
 # SignalStack
 
-SignalStack helps a small product team decide what to validate next. Capture the
-customer problem, estimate impact and effort, then compare opportunities in a
-ranked pipeline. A local SQLite database keeps the opportunity and activity
-history between sessions.
+[![CI](https://github.com/Yurii201811/signalstack/actions/workflows/ci.yml/badge.svg)](https://github.com/Yurii201811/signalstack/actions/workflows/ci.yml)
 
-The app starts with fictional data in a single shared workspace. Use the
-sample to explore the workflow before entering your own information.
+Which customer request should the team test next? Rank opportunities by
+impact, confidence, effort and reach. Open the activity history to see
+who moved an idea to **Validated** and when.
 
-## Demo Login
+[Run locally](#run-locally) · [Try the sample](#verify-the-dashboard-with-the-sample) · [How validation is counted](docs/case-study.md)
 
-- Email: `demo@signalstack.dev`
-- Password: `builder-demo`
+![Dashboard with twelve customer requests across five stages, two validations and a recommendation to test usage-based billing](outputs/signalstack-desktop.png)
+
+The demo starts with fictional data in a single shared workspace. Changes
+persist in local SQLite. Keep it local and use sample information. The
+demo account is shared by everyone who can open the app.
 
 ## What You Can Do
 
@@ -20,7 +21,8 @@ sample to explore the workflow before entering your own information.
 - Create a new opportunity with impact, confidence, effort, reach, owner, date, and tags.
 - Move opportunities through the workflow.
 - Edit or remove an opportunity and export the current search and stage as CSV.
-- See live metrics, recent activity, experiments, and a recommended next action.
+- See live metrics, experiments and a recommended next action.
+- Filter the full activity history by event type and page through older decisions.
 - Run API integration tests against an isolated in-memory database.
 
 ## Tech Stack
@@ -32,16 +34,16 @@ sample to explore the workflow before entering your own information.
 - Zod for request validation.
 - Vitest and Supertest for API verification.
 
-Use Node 24, matching CI. The app uses Node's built-in `node:sqlite` module.
-
 ## Run Locally
+
+Use Node.js 24, the version used in CI.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open [localhost:5173](http://localhost:5173) and choose **Open demo workspace**. The sample login is filled in.
 
 The API runs on `http://localhost:4000`, and Vite proxies `/api` requests during development.
 
@@ -51,8 +53,27 @@ The API runs on `http://localhost:4000`, and Vite proxies `/api` requests during
    matching opportunities. Neither appears as a recommendation.
 2. Search for `Slack integration`. The cards and CSV export now refer to one
    opportunity. Activity and experiments still cover the whole workspace.
-3. Try a search with no matches. The average displays a dash because there are
-   no scores to average. Clear the search and choose **All stages** to return.
+3. Select **View all** under **Recent Activity**. The fresh sample has five
+   events. Set **Activity type** to **Validated**. Both Slack integration and
+   Custom roles and permissions appear, even with the Slack search in place.
+4. Choose **Note** for an empty result. Select **Back to dashboard** to
+   return to the same Slack search. Try a search with no matches. The
+   average displays a dash because there are no scores to average.
+
+![Workspace activity with five events, named contributors and exact UTC times](outputs/signalstack-activity.png)
+
+<details>
+<summary>See the filtered validation history on a phone</summary>
+
+<img src="outputs/signalstack-mobile.png" width="320" alt="Activity filtered to the two validation events in the sample workspace">
+
+</details>
+
+The dashboard previews the latest eight events. Once you have more than
+eight, use **Older** and **Newer** in Activity to move between pages.
+**Latest** returns to the newest events and keeps the selected type.
+
+## How to read the dashboard
 
 The two 30-day counts use a rolling UTC window. **Added** uses the creation
 time. **Validated 30d** counts matching items that are still validated and have
@@ -66,7 +87,7 @@ recommendation picks the highest-scoring unvalidated match and uses higher
 estimated impact to break a tie. See the [calculation](src/server/scoring.ts)
 and [dashboard queries](src/server/repository.ts).
 
-## Production Build
+## Run the compiled app locally
 
 ```bash
 npm run build
@@ -75,7 +96,7 @@ npm start
 
 Open `http://localhost:4000`.
 
-The production server serves both the API and the compiled frontend from one Express app.
+One Express process serves both the API and the compiled frontend.
 
 ## Verification
 
@@ -86,7 +107,8 @@ npm test
 npm run build
 ```
 
-Browser-verified screenshots are saved in `outputs/`.
+The tests use isolated databases. They cover scoring, the 30-day window,
+filtered history, pagination and the dashboard’s empty states.
 
 ## Project Structure
 
@@ -95,11 +117,7 @@ src/
   client/        React app, API client, styles
   server/        Express app, auth, SQLite setup, repositories
   shared/        Shared TypeScript types
-tests/           API integration tests
-docs/            Portfolio case-study notes
+tests/           API, metrics and rendering tests
+docs/            How the dashboard and history queries work
 design/          Generated visual concept used as design evidence
 ```
-
-## Portfolio Notes
-
-See [docs/case-study.md](docs/case-study.md) for a concise case-study writeup you can adapt for a portfolio page.

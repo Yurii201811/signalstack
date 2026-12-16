@@ -5,9 +5,10 @@ import express, { type NextFunction, type Request, type Response } from "express
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { effortLevels, reachLevels, statusOrder, type Opportunity, type OpportunityStatus, type User } from "../shared/types.js";
+import { activityTypes, effortLevels, reachLevels, statusOrder, type Opportunity, type OpportunityStatus, type User } from "../shared/types.js";
 import type { SignalStackDb } from "./database.js";
 import {
+  activityPage,
   createOpportunity,
   createSession,
   createUser,
@@ -92,6 +93,11 @@ function opportunitiesToCsv(opportunities: Opportunity[]): string {
   );
   return [headers.join(","), ...rows].join("\n") + "\n";
 }
+
+const activityQuery = z.strictObject({
+  before: z.string().min(1).max(128).optional(),
+  type: z.enum(activityTypes).optional()
+});
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -243,6 +249,20 @@ export function createApp({ db, clientDist }: { db: SignalStackDb; clientDist?: 
       experiments: listExperiments(db),
       recommendation: getRecommendation(opportunities)
     });
+  });
+
+  app.get("/api/activities", requireAuth, (req, res) => {
+    const query = activityQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ error: "Choose an activity type and a valid page cursor." });
+      return;
+    }
+    const page = activityPage(db, query.data);
+    if (!page) {
+      res.status(404).json({ error: "This page is no longer available. Return to the latest activity." });
+      return;
+    }
+    res.json(page);
   });
 
   app.get("/api/opportunities", requireAuth, (req, res) => {

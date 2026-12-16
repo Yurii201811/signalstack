@@ -1,6 +1,8 @@
 import { nanoid } from "nanoid";
 import type {
   ActivityItem,
+  ActivityPage,
+  ActivityType,
   CreateOpportunityInput,
   DashboardMetrics,
   EffortLevel,
@@ -309,9 +311,39 @@ export function deleteOpportunity(db: SignalStackDb, id: string, user: User) {
   return true;
 }
 
+// Events from one operation can share a millisecond. Use insertion order to
+// break ties, but keep the existing opaque activity ID as the public cursor.
+export function activityPage(
+  db: SignalStackDb,
+  filters: { before?: string; type?: ActivityType } = {}
+): ActivityPage | null {
+  const pageSize = 8;
+  const conditions: string[] = [];
+  const values: (string | number)[] = [];
+  if (filters.before !== undefined) {
+    const cursor = db.prepare("SELECT created_at, rowid FROM activities WHERE id = ?").get(filters.before) as
+      | { created_at: string; rowid: number }
+      | undefined;
+    if (!cursor) return null;
+    conditions.push("(created_at, rowid) < (?, ?)");
+    values.push(cursor.created_at, cursor.rowid);
+  }
+  if (filters.type) {
+    conditions.push("type = ?");
+    values.push(filters.type);
+  }
+  const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
+  const rows = db
+    .prepare("SELECT * FROM activities " + where + " ORDER BY created_at DESC, rowid DESC LIMIT ?")
+    .all(...values, pageSize + 1) as unknown as ActivityRow[];
+  return {
+    activities: rows.slice(0, pageSize).map(mapActivity),
+    nextBefore: rows.length > pageSize ? rows[pageSize - 1].id : null
+  };
+}
+
 export function listActivities(db: SignalStackDb) {
-  const rows = db.prepare("SELECT * FROM activities ORDER BY created_at DESC LIMIT 8").all() as unknown as ActivityRow[];
-  return rows.map(mapActivity);
+  return activityPage(db)?.activities ?? [];
 }
 
 export function listExperiments(db: SignalStackDb) {

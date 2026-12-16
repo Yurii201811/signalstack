@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "A full-stack product opportunity cockpit built as a portfolio-grade builder-engineer project.",
+  "description": "Rank customer requests, review experiments and trace validation decisions in a shared SQLite workspace.",
   "scripts": {
     "dev": "concurrently -k \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch src/server/index.ts",

@@ -31,10 +31,18 @@ export interface Opportunity {
   updatedAt: string;
 }
 
+export const activityTypes = ["captured", "scored", "moved", "validated", "experiment", "note"] as const;
+export type ActivityType = (typeof activityTypes)[number];
+
+export interface ActivityPage {
+  activities: ActivityItem[];
+  nextBefore: string | null;
+}
+
 export interface ActivityItem {
   id: string;
   opportunityId: string | null;
-  type: "captured" | "scored" | "moved" | "validated" | "experiment" | "note";
+  type: ActivityType;
   message: string;
   actor: string;
   createdAt: string;

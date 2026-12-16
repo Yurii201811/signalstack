@@ -1,26 +1,9 @@
-# SignalStack Case Study
+# From a validation event to a dashboard count
 
-SignalStack is a shared product backlog for ranking customer requests and
-tracking which ideas a team has validated.
-
-## Product Problem
-
-Small product teams often collect ideas, customer asks, experiments, and scoring notes across several tools. SignalStack turns those inputs into one ranked pipeline so a team can decide what to validate next.
-
-## What The Project Demonstrates
-
-- Full-stack app architecture with a React/Vite client and Express API.
-- Session authentication with httpOnly cookies and a seeded demo user.
-- SQLite persistence with relational tables for users, sessions, opportunities, experiments, and activity.
-- Server-side validation and scoring logic instead of trusting the browser.
-- A workflow UI that supports searching, filtering, creating opportunities, moving opportunities, and reading live metrics.
-- Integration tests that exercise auth, protected routes, creation, persistence, scoring, and workflow movement.
-- Deployment-ready production build where Express can serve the compiled client.
-
-## Demo Account
-
-- Email: `demo@signalstack.dev`
-- Password: `builder-demo`
+An opportunity can change stages more than once. A product lead asking
+*which items are still validated?* needs a different answer from a teammate
+asking *who moved this item last Tuesday?* SignalStack keeps the current
+stage on each opportunity and records the transitions separately.
 
 ## Why validation uses activity history
 
@@ -36,3 +19,38 @@ The [rendering tests](../tests/dashboard.test.tsx) cover filtered and empty
 results. When a search changes, the client cancels the previous request so
 a late response cannot replace the latest result.
 
+
+## Trace a decision
+
+On a fresh database, filter the dashboard to **Validated** and search
+for `Slack integration`. One opportunity matches. Open **View all** and
+choose **Validated**. There are two events, with separate actors and UTC
+timestamps. The activity view covers the whole workspace, so it includes
+the decision about custom roles as well.
+
+If an opportunity is reopened and validated again, its earlier event
+remains in the history. The dashboard counts the item once. The activity
+list is a record of workflow events, not a full revision history of every
+field.
+
+## How older pages stay in order
+
+The [Express route](../src/server/app.ts) accepts `GET /api/activities`
+in a signed-in session. An optional `type=validated` filters the entire
+history before pagination. A page contains up to eight `activities`.
+For the next page, pass the returned `nextBefore` ID as `before` with
+the same filter. A null cursor marks the end.
+
+The [SQLite query](../src/server/repository.ts) sorts events by UTC
+timestamp and breaks ties by insertion order. It looks up the cursor
+by ID and reads strictly older rows. Adding a new event while someone
+reads page one therefore does not repeat the last event on page two.
+**Latest** starts a new read from the top. This is a live view of a
+shared database. It does not freeze a snapshot across page requests.
+
+The [API tests](../tests/api.test.ts) insert events with identical
+timestamps, add a newer event between reads and check filtered pages.
+The [React view](../src/client/ActivityHistory.tsx) discards late responses
+when someone changes type or starts a new request.
+
+[Run the sample](../README.md#run-locally)

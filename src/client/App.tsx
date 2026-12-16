@@ -1,7 +1,6 @@
 import {
   Activity,
   ArrowUpRight,
-  Bell,
   BriefcaseBusiness,
   CheckCircle2,
   ChevronRight,
@@ -10,7 +9,6 @@ import {
   Download,
   FlaskConical,
   Gauge,
-  KanbanSquare,
   LayoutDashboard,
   LogOut,
   MoreHorizontal,
@@ -26,6 +24,7 @@ import {
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useReducer, useState } from "react";
 import { api } from "./api";
+import { ActivityHistory } from "./ActivityHistory";
 import {
   CreateOpportunityInput,
   DashboardPayload,
@@ -69,12 +68,21 @@ function formatCurrency(value: number) {
   return `$${Math.round(value / 1000)}K`;
 }
 
-function timeAgo(value: string) {
-  const diff = Date.now() - new Date(value).getTime();
-  const hours = Math.max(1, Math.round(diff / (1000 * 60 * 60)));
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.round(hours / 24)}d ago`;
+export function timeAgo(value: string, now = Date.now()) {
+  const minutes = Math.floor((now - Date.parse(value)) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return minutes + "m ago";
+  if (minutes < 1440) return Math.floor(minutes / 60) + "h ago";
+  return Math.floor(minutes / 1440) + "d ago";
 }
+
+const descriptions: Record<string, string> = {
+  Dashboard: "Review the pipeline and choose what to validate next.",
+  Opportunities: "Search and rank customer requests by priority.",
+  Experiments: "Recent experiments across the shared workspace.",
+  Activity: "All workspace events, newest first. Times are in UTC.",
+  Settings: "Workspace details and your current account."
+};
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -120,8 +128,21 @@ export function App() {
     return () => controller.abort();
   }, [query, status, user, revision]);
 
+  const showFilters = activeNav === "Dashboard" || activeNav === "Opportunities";
+
+  function navigate(name: string) {
+    setActiveNav(name);
+    requestAnimationFrame(() => {
+      document.getElementById("view-heading")?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
+  }
+
   async function handleLogout() {
     await api.logout();
+    setActiveNav("Dashboard");
+    setQuery("");
+    setStatus("");
     setUser(null);
     setDashboard(null);
   }
@@ -176,12 +197,16 @@ export function App() {
             ["Dashboard", LayoutDashboard],
             ["Opportunities", BriefcaseBusiness],
             ["Experiments", FlaskConical],
+            ["Activity", Activity],
             ["Settings", Settings]
           ].map(([label, Icon]) => (
             <button
               className={cx("nav-item", activeNav === label && "active")}
               key={label as string}
-              onClick={() => setActiveNav(label as string)}
+              aria-label={label as string}
+              aria-current={activeNav === label ? "page" : undefined}
+              title={label as string}
+              onClick={() => navigate(label as string)}
             >
               <Icon size={18} />
               <span>{label as string}</span>
@@ -190,31 +215,32 @@ export function App() {
         </nav>
 
         <div className="workspace-card">
-          <span>Demo Workspace</span>
-          <strong>Portfolio Plan</strong>
+          <span>Shared workspace</span>
+          <strong>Local SQLite database</strong>
         </div>
       </aside>
 
       <main className="main-panel">
         <header className="topbar">
-          <label className="search-box">
-            <Search size={18} />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search opportunities, customers, tags..."
-            />
-          </label>
+          {showFilters ? (
+            <label className="search-box">
+              <Search size={18} />
+              <input
+                aria-label="Search opportunities"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search opportunities, customers, tags..."
+              />
+            </label>
+          ) : (
+            <button className="secondary-button" onClick={() => navigate("Dashboard")}>
+              <LayoutDashboard size={17} /> Back to dashboard
+            </button>
+          )}
 
           <div className="topbar-actions">
-            <button className="workspace-button">
-              <KanbanSquare size={17} />
-              Demo Workspace
-            </button>
-            <button className="icon-button" aria-label="Notifications">
-              <Bell size={18} />
-            </button>
-            <button className="user-button" onClick={handleLogout}>
+            <span className="workspace-label">Shared workspace</span>
+            <button className="user-button" aria-label={"Sign out " + user.name} title="Sign out" onClick={handleLogout}>
               <UserCircle2 size={22} />
               <span>{user.name}</span>
               <LogOut size={16} />
@@ -225,13 +251,13 @@ export function App() {
         <section className="content">
           <div className="page-heading">
             <div>
-              <h1>{activeNav}</h1>
-              <p>{activeNav === "Dashboard" ? "Portfolio overview and operational snapshot" : "Manage the same live data through a focused workspace view"}</p>
+              <h1 id="view-heading" tabIndex={-1}>{activeNav}</h1>
+              <p>{descriptions[activeNav]}</p>
             </div>
-            <div className="heading-actions">
+            {showFilters && <div className="heading-actions">
               <label className="filter-select">
                 <SlidersHorizontal size={16} />
-                <select value={status} onChange={(event) => setStatus(event.target.value as OpportunityStatus | "")}>
+                <select aria-label="Opportunity stage" value={status} onChange={(event) => setStatus(event.target.value as OpportunityStatus | "")}>
                   <option value="">All stages</option>
                   {statusOrder.map((status) => (
                     <option key={status} value={status}>
@@ -252,17 +278,19 @@ export function App() {
                 <Plus size={18} />
                 Create Opportunity
               </button>
-            </div>
+            </div>}
           </div>
 
-          {error ? <div className="error-banner">{error}</div> : null}
+          {error && (showFilters || activeNav === "Experiments") ? <div className="error-banner">{error}</div> : null}
 
+          {activeNav === "Activity" ? <ActivityHistory /> : null}
           {activeNav === "Dashboard" && dashboard ? (
             <DashboardView
               data={dashboard}
               onSelect={setSelected}
               onMove={handleMove}
               onCreateOpen={() => setModalOpen(true)}
+              onHistory={() => navigate("Activity")}
             />
           ) : null}
           {activeNav === "Opportunities" && dashboard ? (
@@ -325,10 +353,10 @@ function LoginScreen({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           </span>
           <span>SignalStack</span>
         </div>
-        <h1>Turn product bets into a ranked execution pipeline.</h1>
+        <h1>Which customer problem should we test next?</h1>
         <p>
-          A full-stack demo workspace with session auth, SQLite persistence, scoring logic,
-          workflow movement, and live portfolio metrics.
+          Rank requests by impact and effort, then follow each decision in the activity history.
+          All accounts use one shared workspace. Use sample data only.
         </p>
         <form onSubmit={submit} className="login-form">
           <div className="segmented">
@@ -355,20 +383,19 @@ function LoginScreen({ onSignedIn }: { onSignedIn: (user: User) => void }) {
           </label>
           {error ? <div className="error-banner">{error}</div> : null}
           <button className="primary-button full" disabled={submitting}>
-            {submitting ? "Signing in..." : mode === "login" ? "Open demo workspace" : "Create workspace"}
+            {submitting ? "Please wait…" : mode === "login" ? "Open demo workspace" : "Join shared workspace"}
           </button>
         </form>
       </section>
       <section className="login-preview" aria-hidden="true">
-        <div className="preview-strip">
-          <span>42 opportunities</span>
-          <span>68 avg score</span>
-          <span>$2.4M expected impact</span>
-        </div>
-        <div className="preview-board">
-          <div />
-          <div />
-          <div />
+        <div className="preview-process">
+          <p>Example workflow</p>
+          <h2>Mobile onboarding</h2>
+          <ol>
+            <li><strong>Capture the problem</strong>Customers leave before finishing setup.</li>
+            <li><strong>Compare the effort</strong>Can a shorter checklist help more people this week?</li>
+            <li><strong>Validate the change</strong>Measure how many new customers complete setup.</li>
+          </ol>
         </div>
       </section>
     </main>
@@ -379,12 +406,14 @@ export function DashboardView({
   data,
   onSelect,
   onMove,
-  onCreateOpen
+  onCreateOpen,
+  onHistory
 }: {
   data: DashboardPayload;
   onSelect: (opportunity: Opportunity) => void;
   onMove: (opportunity: Opportunity) => void;
   onCreateOpen: () => void;
+  onHistory: () => void;
 }) {
   const topOpportunities = data.opportunities.slice(0, 6);
   const { metrics } = data;
@@ -448,15 +477,16 @@ export function DashboardView({
               <div className="opportunity-cards">
                 {stage.opportunities.map((opportunity) => (
                   <button className="opportunity-card" key={opportunity.id} onClick={() => onSelect(opportunity)}>
-                    <span className="drag-handle">::</span>
                     <strong>{opportunity.title}</strong>
                     <span>Score: {opportunity.score}</span>
                   </button>
                 ))}
-                <button className="add-inline" type="button" onClick={onCreateOpen}>
-                  <Plus size={14} />
-                  Add opportunity
-                </button>
+                {stage.status === "captured" && (
+                  <button className="add-inline" type="button" onClick={onCreateOpen}>
+                    <Plus size={14} />
+                    Add opportunity
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -464,7 +494,7 @@ export function DashboardView({
       </section>
 
       <aside className="side-stack">
-        <ActivityPanel activities={data.activities} />
+        <ActivityPanel activities={data.activities} onHistory={onHistory} />
         <RecommendationPanel recommendation={data.recommendation} onSelect={onSelect} />
       </aside>
 
@@ -572,7 +602,7 @@ function OpportunityTable({
   );
 }
 
-function ActivityPanel({ activities }: { activities: DashboardPayload["activities"] }) {
+function ActivityPanel({ activities, onHistory }: { activities: DashboardPayload["activities"]; onHistory: () => void }) {
   const iconForType = {
     captured: Plus,
     scored: Gauge,
@@ -586,7 +616,7 @@ function ActivityPanel({ activities }: { activities: DashboardPayload["activitie
     <section className="panel compact-panel">
       <div className="panel-heading">
         <h2>Recent Activity</h2>
-        <button>View all</button>
+        <button onClick={onHistory} aria-label="View all activity">View all</button>
       </div>
       <div className="activity-list">
         {activities.map((item) => {
@@ -706,7 +736,7 @@ function SettingsView({ user }: { user: User }) {
             <dd>Demo Workspace</dd>
           </div>
           <div>
-            <dt>Owner</dt>
+            <dt>Signed in as</dt>
             <dd>{user.name}</dd>
           </div>
           <div>
@@ -716,10 +746,10 @@ function SettingsView({ user }: { user: User }) {
         </dl>
       </article>
       <article className="panel settings-card">
-        <h2>Engineering Notes</h2>
+        <h2>Shared data</h2>
         <p>
-          The app ships with session authentication, API validation, server-side scoring,
-          seeded demo data, and integration tests.
+          Everyone in this demo can see and edit the same opportunities. Activity and experiments
+          cover the whole workspace, regardless of the dashboard filters.
         </p>
       </article>
     </section>
