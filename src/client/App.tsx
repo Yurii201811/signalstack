@@ -756,7 +756,7 @@ function SettingsView({ user }: { user: User }) {
   );
 }
 
-function OpportunityModal({
+export function OpportunityModal({
   initial,
   onClose,
   onSubmit,
@@ -781,7 +781,7 @@ function OpportunityModal({
   const [effort, setEffort] = useState<EffortLevel>(initial?.effort ?? "M");
   const [reach, setReach] = useState<ReachLevel>(initial?.reach ?? "High");
   const [owner, setOwner] = useState(initial?.owner ?? user.name);
-  const [dueDate, setDueDate] = useState(initial?.dueDate ?? "2026-07-15");
+  const [dueDate, setDueDate] = useState(initial ? initial.dueDate ?? "" : "2026-07-15");
   const [tags, setTags] = useState(initial ? initial.tags.join(", ") : "Retention, Analytics");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

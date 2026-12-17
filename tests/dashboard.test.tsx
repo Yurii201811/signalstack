@@ -1,17 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { DashboardView, timeAgo } from "../src/client/App.js";
+import { DashboardView, OpportunityModal, timeAgo } from "../src/client/App.js";
 import { ActivityRows } from "../src/client/ActivityHistory.js";
 import { openDatabase } from "../src/server/database.js";
 import { getMetrics, getPipeline, getRecommendation, listOpportunities } from "../src/server/repository.js";
-import type { DashboardPayload, OpportunityStatus } from "../src/shared/types.js";
+import type { DashboardPayload, Opportunity, OpportunityStatus } from "../src/shared/types.js";
+
+const user = { id: "example", name: "Example", email: "example@example.test", role: "Reviewer" };
 
 function renderFiltered(filters: { query?: string; status?: OpportunityStatus }) {
   const db = openDatabase(":memory:");
   try {
     const opportunities = listOpportunities(db, filters);
     const data: DashboardPayload = {
-      user: { id: "example", name: "Example", email: "example@example.test", role: "Reviewer" },
+      user,
       opportunities,
       metrics: getMetrics(opportunities, db),
       pipeline: getPipeline(opportunities),
@@ -73,4 +75,21 @@ it("offers one route to full history and only creates in the captured stage", ()
   const html = renderFiltered({});
   expect(html).toContain('aria-label="View all activity"');
   expect(html.match(/Add opportunity/g)).toHaveLength(1);
+});
+
+it("uses the sample due date only when creating an opportunity", () => {
+  const db = openDatabase(":memory:");
+  try {
+    const [opportunity] = listOpportunities(db);
+    const renderModal = (initial?: Opportunity) =>
+      renderToStaticMarkup(
+        <OpportunityModal initial={initial} user={user} onClose={() => {}} onSubmit={async () => {}} />
+      );
+
+    expect(renderModal()).toContain('type="date" value="2026-07-15"');
+    expect(renderModal({ ...opportunity, dueDate: "2027-02-03" })).toContain('type="date" value="2027-02-03"');
+    expect(renderModal({ ...opportunity, dueDate: null })).toContain('type="date" value=""');
+  } finally {
+    db.close();
+  }
 });
